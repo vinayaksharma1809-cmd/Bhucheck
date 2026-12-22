@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 import path from 'node:path';
+import { seedDatabase } from './seedData';
 
 export interface JurisdictionRow {
   id: number;
@@ -376,23 +377,25 @@ function initSchema(db: Database.Database) {
   `);
 }
 
-export function getDb(): Database.Database {
-  if (dbInstance) {
-    return dbInstance;
-  }
-  const dir = path.dirname(DB_PATH);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
-  dbInstance = new Database(DB_PATH);
-  initSchema(dbInstance);
+let schemaInitialized = false;
 
-  if (isVercel) {
-    const count = (dbInstance.prepare('SELECT COUNT(*) as c FROM parcels').get() as { c: number }).c;
+export function getDb(): Database.Database {
+  if (!dbInstance) {
+    const dir = path.dirname(DB_PATH);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    dbInstance = new Database(DB_PATH);
+  }
+
+  if (!schemaInitialized) {
+    initSchema(dbInstance);
+    schemaInitialized = true;
+    const count = (
+      dbInstance.prepare('SELECT COUNT(*) as count FROM parcels').get() as { count: number }
+    ).count;
     if (count === 0) {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { seedDatabase } = require('./seed') as { seedDatabase: (force?: boolean) => unknown };
-      seedDatabase();
+      seedDatabase(dbInstance);
     }
   }
 
